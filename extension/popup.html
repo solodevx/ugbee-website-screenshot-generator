@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <header>
+      <img src="icons/icon48.png" width="28" height="28" alt="" />
+      <div>
+        <strong>ugbeé</strong>
+        <span id="status">Pick devices, then start</span>
+      </div>
+    </header>
+
+    <div class="seg" role="group" aria-label="Orientation">
+      <button data-o="portrait" class="on">Portrait</button>
+      <button data-o="landscape">Landscape</button>
+    </div>
+
+    <div id="list" class="list"></div>
+
+    <div id="idle" class="actions">
+      <button id="start" class="primary">Start on this tab</button>
+      <p class="hint">The tab becomes the first device you ticked. Scroll to the part you want, then open this again and press Capture.</p>
+    </div>
+
+    <div id="live" class="actions" hidden>
+      <label class="label" for="preview">Preview as</label>
+      <select id="preview"></select>
+      <button id="capture" class="primary">Capture all ticked devices</button>
+      <button id="stop">Stop and restore the tab</button>
+      <p class="hint">Shortcut: <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd> captures without opening this.</p>
+    </div>
+
+    <p id="error" class="error" role="alert"></p>
+
+    <details>
+      <summary>Settings</summary>
+      <label class="label" for="site">ugbeé site address</label>
+      <input id="site" type="url" placeholder="https://ugbee.vercel.app" />
+      <p class="hint">Where captures open. Change this if you host ugbeé somewhere else.</p>
+    </details>
+    <script type="module" src="popup.js"></script>
+  </body>
+</html>
