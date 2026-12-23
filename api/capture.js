@@ -4,9 +4,7 @@
 // identical requests for a few hours so repeats cost nothing.
 //
 // GET /api/capture?url=https://site.com&w=402&h=874&dpr=2&mobile=1&ua=ios
-import puppeteer from 'puppeteer-core'
-import chromium from '@sparticuz/chromium'
-import fs from 'node:fs'
+import { getBrowser } from './_lib/browser.js'
 import { isPublicHost, parseHttpUrl } from './_lib/guard.js'
 
 const MAX_CSS_HEIGHT = 7000 // longest page we photograph, in CSS pixels
@@ -22,54 +20,26 @@ const UA = {
   desktop: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36',
 }
 
-// small per-instance limit so one person can't use up everyone's free monthly pool
-const hits = new Map()
-function tooMany(ip) {
-  if (!process.env.VERCEL) return false // no limit when testing on your own computer
-  const now = Date.now()
-  const list = (hits.get(ip) || []).filter((t) => t > now - 10 * 60_000)
-  list.push(now)
-  hits.set(ip, list)
-  return list.length > 20
+// Fair use of the free monthly pool: 5 websites per person per 24 hours (same as the site shows).
+// A website counts once, so more devices and looks for it are free, up to a generous number of pictures.
+// A looser cap per network, because phone networks put many people behind one IP address.
+// Only successful captures count. Off when testing on your own computer.
+const DAY = 24 * 60 * 60 * 1000
+const SITES_PER_PERSON = 5
+const SHOTS_PER_PERSON = 80
+const SHOTS_PER_NETWORK = 400
+const uses = new Map()
+const recent = (key) => (uses.get(key) || []).filter((x) => x.t > Date.now() - DAY)
+const siteOf = (u) => (u.origin + u.pathname).replace(/\/+$/, '').toLowerCase()
+function overLimit(person, ip, site) {
+  if (!process.env.VERCEL) return false
+  const mine = recent('p:' + person)
+  const sites = new Set(mine.map((x) => x.site))
+  if (!sites.has(site) && sites.size >= SITES_PER_PERSON) return true
+  return mine.length >= SHOTS_PER_PERSON || recent('n:' + ip).length >= SHOTS_PER_NETWORK
 }
-
-// On your own computer we use the Chrome or Edge you already have.
-function localBrowserPath() {
-  const pf = process.env.PROGRAMFILES || 'C:\\Program Files'
-  const pf86 = process.env['PROGRAMFILES(X86)'] || 'C:\\Program Files (x86)'
-  const appData = process.env.LOCALAPPDATA || ''
-  const list = [
-    process.env.CHROME_PATH,
-    `${pf}\\Google\\Chrome\\Application\\chrome.exe`,
-    `${pf86}\\Google\\Chrome\\Application\\chrome.exe`,
-    appData && `${appData}\\Google\\Chrome\\Application\\chrome.exe`,
-    `${pf86}\\Microsoft\\Edge\\Application\\msedge.exe`,
-    `${pf}\\Microsoft\\Edge\\Application\\msedge.exe`,
-    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-    '/usr/bin/google-chrome',
-    '/usr/bin/chromium',
-    '/usr/bin/chromium-browser',
-  ].filter(Boolean)
-  const found = list.find((p) => fs.existsSync(p))
-  if (!found) throw new Error('No Chrome or Edge found on this computer. Set CHROME_PATH to its chrome.exe.')
-  return found
-}
-
-let browserPromise = null
-async function getBrowser() {
-  if (browserPromise) {
-    const b = await browserPromise.catch(() => null)
-    if (b?.connected) return b
-  }
-  const local = !process.env.VERCEL && !process.env.AWS_LAMBDA_FUNCTION_NAME
-  browserPromise = local
-    ? puppeteer.launch({ executablePath: localBrowserPath(), headless: true, args: ['--no-sandbox', '--hide-scrollbars'] })
-    : puppeteer.launch({
-        args: await puppeteer.defaultArgs({ args: [...chromium.args, '--hide-scrollbars'], headless: 'shell' }),
-        executablePath: await chromium.executablePath(),
-        headless: 'shell',
-      })
-  return browserPromise
+function count(person, ip, site) {
+  for (const k of ['p:' + person, 'n:' + ip]) uses.set(k, [...recent(k), { t: Date.now(), site }])
 }
 
 const num = (v, min, max, def) => {
@@ -113,7 +83,9 @@ export default async function handler(req, res) {
   if (!(await isPublicHost(target.hostname))) return fail(403, 'not allowed')
 
   const ip = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() || 'unknown'
-  if (tooMany(ip)) return fail(429, 'busy')
+  const person = String(req.headers['x-ugbee-id'] || '').slice(0, 64) || 'ip:' + ip
+  const site = siteOf(target)
+  if (overLimit(person, ip, site)) return fail(429, 'daily limit')
 
   const w = num(req.query.w, 240, 2600, 402)
   const h = num(req.query.h, 300, 1800, 874)
@@ -121,6 +93,7 @@ export default async function handler(req, res) {
   const mobile = req.query.mobile === '1'
   const ua = UA[req.query.ua] || (mobile ? UA.android : UA.desktop)
   const full = req.query.full !== '0'
+  const scheme = ['light', 'dark'].includes(req.query.scheme) ? req.query.scheme : ''
 
   let context
   const timer = setTimeout(() => context?.close().catch(() => {}), DEADLINE_MS)
@@ -131,6 +104,7 @@ export default async function handler(req, res) {
     await page.setUserAgent(ua)
     await page.setExtraHTTPHeaders({ 'accept-language': 'en-US,en;q=0.9' })
     await page.setViewport({ width: w, height: h, deviceScaleFactor: dpr, isMobile: mobile, hasTouch: mobile })
+    if (scheme) await page.emulateMediaFeatures([{ name: 'prefers-color-scheme', value: scheme }])
 
     // every request the page makes is checked, so the browser can never be pointed at private servers
     await page.setRequestInterception(true)
@@ -186,13 +160,16 @@ export default async function handler(req, res) {
     }
     if (buf.length > MAX_BYTES) return fail(413, 'too big')
 
+    count(person, ip, site)
     res.setHeader('Content-Type', 'image/jpeg')
     res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=21600, stale-while-revalidate=86400')
     res.setHeader('X-Ugbee-Size', `${w}x${shotH}@${dpr}`)
     return res.status(200).send(Buffer.from(buf))
   } catch (e) {
     console.error('[capture]', target.href, e?.message)
-    return fail(/timeout|Target closed|closed/i.test(String(e?.message)) ? 504 : 502, 'capture failed')
+    const msg = String(e?.message || e)
+    res.setHeader('Cache-Control', 'no-store')
+    return res.status(/timeout|Target closed|closed/i.test(msg) ? 504 : 502).json({ error: 'capture failed', detail: msg.slice(0, 120) })
   } finally {
     clearTimeout(timer)
     context?.close().catch(() => {})

@@ -1,5 +1,5 @@
 import JSZip from 'jszip'
-import { frameSVG } from './frames'
+import { frameSVG, placeShot } from './frames'
 import { byId } from './devices'
 
 export const GRADIENTS = [
@@ -27,10 +27,80 @@ function loadImage(src) {
 async function svgToImage(svg) {
   const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }))
   try {
-    return await loadImage(url)
+    const img = await loadImage(url)
+    await img.decode?.().catch(() => {})
+    return img
   } finally {
     setTimeout(() => URL.revokeObjectURL(url), 2000)
   }
+}
+
+// Draws one framed device onto its own canvas: frame back, then the screenshot, then the frame front.
+// The screenshot is drawn straight onto the canvas (not inside the SVG), because Firefox often paints
+// an SVG before the picture inside it has loaded, which gave black or white downloads.
+// All export drawing happens on the processor, not the graphics chip ("willReadFrequently").
+// Some browsers on older graphics chips (seen with Firefox) draw nothing on large GPU canvases.
+function ctx2d(c) {
+  return c.getContext('2d', { willReadFrequently: true })
+}
+
+// Cuts a piece out of a picture without handing the whole (possibly huge) picture to the graphics chip.
+async function cropImage(src, img, sx, sy, sw, sh) {
+  if (typeof createImageBitmap === 'function') {
+    try {
+      const blob = await (await fetch(src)).blob()
+      return await createImageBitmap(blob, sx, sy, sw, sh)
+    } catch {
+      /* fall back below */
+    }
+  }
+  const c = document.createElement('canvas')
+  c.width = sw
+  c.height = sh
+  ctx2d(c).drawImage(img, sx, sy, sw, sh, 0, 0, sw, sh)
+  return c
+}
+
+async function frameCanvas(device, opts, shot, scale) {
+  const f = frameSVG(device, opts)
+  const W = Math.round(f.width * scale)
+  const H = Math.round(f.height * scale)
+  const sized = (svg) => svg.replace('<svg ', `<svg width="${W}" height="${H}" `)
+  const c = document.createElement('canvas')
+  c.width = W
+  c.height = H
+  const ctx = ctx2d(c)
+  ctx.drawImage(await svgToImage(sized(f.underSVG)), 0, 0, W, H)
+  if (shot?.src) {
+    const img = await loadImage(shot.src)
+    await img.decode?.().catch(() => {})
+    const iw = img.naturalWidth
+    const ih = img.naturalHeight
+    const sc = f.screen
+    const p = placeShot(sc, { ...shot, w: shot.w || iw, h: shot.h || ih })
+    // Only the part of the page that shows on the screen is cut out and drawn.
+    // A full-page capture can be 14,000 px tall, which older graphics chips can't draw in Firefox (blank downloads).
+    const x0 = Math.max(sc.x, p.x)
+    const y0 = Math.max(sc.y, p.y)
+    const x1 = Math.min(sc.x + sc.w, p.x + p.w)
+    const y1 = Math.min(sc.y + sc.h, p.y + p.h)
+    ctx.save()
+    ctx.beginPath()
+    ctx.roundRect(sc.x * scale, sc.y * scale, sc.w * scale, sc.h * scale, (sc.r || 0) * scale)
+    ctx.clip()
+    if (x1 > x0 && y1 > y0) {
+      const sx = Math.max(0, Math.floor(((x0 - p.x) / p.w) * iw))
+      const sy = Math.max(0, Math.floor(((y0 - p.y) / p.h) * ih))
+      const sw = Math.min(iw - sx, Math.ceil(((x1 - x0) / p.w) * iw))
+      const sh = Math.min(ih - sy, Math.ceil(((y1 - y0) / p.h) * ih))
+      const part = await cropImage(shot.src, img, sx, sy, sw, sh)
+      ctx.drawImage(part, x0 * scale, y0 * scale, (x1 - x0) * scale, (y1 - y0) * scale)
+      part.close?.()
+    }
+    ctx.restore()
+  }
+  ctx.drawImage(await svgToImage(sized(f.overSVG)), 0, 0, W, H)
+  return { canvas: c, w: W, h: H }
 }
 
 async function paintBackground(ctx, W, H, bg) {
@@ -71,13 +141,13 @@ async function compose(items, style, contentW, contentH, outScale) {
   const canvas = document.createElement('canvas')
   canvas.width = W
   canvas.height = H
-  const ctx = canvas.getContext('2d')
+  const ctx = ctx2d(canvas)
   ctx.save()
   roundClip(ctx, W, H, style.radius ? (style.radius / 100) * Math.min(W, H) * 0.25 : 0)
   await paintBackground(ctx, W, H, style.background)
   for (const it of items) {
-    const f = frameSVG(it.device, it.opts, it.shot)
-    const img = await svgToImage(f.svg.replace(/width="[^"]+" height="[^"]+">/, `width="${Math.round(f.width * it.scale)}" height="${Math.round(f.height * it.scale)}">`))
+    const f = frameSVG(it.device, it.opts)
+    const { canvas: img } = await frameCanvas(it.device, it.opts, it.shot, it.scale)
     const w = f.width * it.scale
     const h = f.height * it.scale
     if (style.shadow > 0) {
@@ -174,22 +244,75 @@ export async function renderSet(entries, style, targetWidth = 3600) {
   return compose(items, style, lay.w * k, lay.h * k, k)
 }
 
+// Some browsers (Firefox with fingerprinting protection, Brave, or privacy add-ons) hand websites
+// a blank picture when they read a canvas. We check with a tiny test picture before every download.
+export const CANVAS_BLOCKED =
+  'This browser couldn’t create the image on this computer, so nothing was saved. Please download with Chrome, Edge or Brave.'
+export function canvasReadable() {
+  try {
+    const c = document.createElement('canvas')
+    c.width = 4
+    c.height = 4
+    const x = c.getContext('2d', { willReadFrequently: true })
+    x.fillStyle = 'rgb(180,83,42)'
+    x.fillRect(0, 0, 4, 4)
+    const d = x.getImageData(1, 1, 1, 1).data
+    return Math.abs(d[0] - 180) < 6 && Math.abs(d[1] - 83) < 6 && Math.abs(d[2] - 42) < 6 && d[3] > 250
+  } catch {
+    return false
+  }
+}
+
+export const CANVAS_EMPTY = CANVAS_BLOCKED
+
+// true when every sampled point of the picture is see-through (the browser drew nothing)
+function looksEmpty(canvas) {
+  try {
+    const x = ctx2d(canvas)
+    for (let i = 1; i <= 5; i++)
+      for (let j = 1; j <= 5; j++) {
+        const d = x.getImageData(Math.floor((canvas.width * i) / 6), Math.floor((canvas.height * j) / 6), 1, 1).data
+        if (d[3] > 0) return false
+      }
+    return true
+  } catch {
+    return false
+  }
+}
+
 export function canvasToBlob(canvas, format, quality) {
+  if (!canvasReadable()) return Promise.reject(new Error(CANVAS_BLOCKED))
+  if (looksEmpty(canvas)) return Promise.reject(new Error(CANVAS_EMPTY))
   const type = format === 'jpeg' ? 'image/jpeg' : format === 'webp' ? 'image/webp' : 'image/png'
-  return new Promise((resolve) => canvas.toBlob(resolve, type, format === 'png' ? undefined : quality / 100))
+  return new Promise((resolve, reject) =>
+    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('Could not create the image. Try PNG, or a smaller size.'))), type, format === 'png' ? undefined : quality / 100),
+  )
 }
 
 export async function rawShotBlob(shot, format, quality) {
+  // Cloud captures are already JPEG: hand over the original file untouched.
+  if (format === 'jpeg' && /^data:image\/jpe?g/.test(shot.src)) {
+    if (!canvasReadable()) throw new Error(CANVAS_BLOCKED)
+    return (await fetch(shot.src)).blob()
+  }
   const img = await loadImage(shot.src)
+  await img.decode?.().catch(() => {})
   const c = document.createElement('canvas')
   c.width = img.naturalWidth
   c.height = img.naturalHeight
-  const ctx = c.getContext('2d')
+  const ctx = ctx2d(c)
   if (format === 'jpeg') {
     ctx.fillStyle = '#ffffff'
     ctx.fillRect(0, 0, c.width, c.height)
   }
-  ctx.drawImage(img, 0, 0)
+  // drawn in strips so no single piece is too tall for older graphics chips
+  const STRIP = 2000
+  for (let y = 0; y < c.height; y += STRIP) {
+    const h = Math.min(STRIP, c.height - y)
+    const part = await cropImage(shot.src, img, 0, y, c.width, h)
+    ctx.drawImage(part, 0, y, c.width, h)
+    part.close?.()
+  }
   return canvasToBlob(c, format, quality)
 }
 
@@ -200,7 +323,7 @@ export function download(blob, name) {
   document.body.appendChild(a)
   a.click()
   a.remove()
-  setTimeout(() => URL.revokeObjectURL(a.href), 4000)
+  setTimeout(() => URL.revokeObjectURL(a.href), 30000)
 }
 
 export async function zipBlobs(files) {

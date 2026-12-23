@@ -1,4 +1,5 @@
 import { viewportOf } from './devices'
+import { visitorId } from './quota'
 
 // Cloud capture: a real browser on a server opens the page as the chosen device and returns a full-page
 // screenshot, so it works even on sites that refuse to be shown inside other pages.
@@ -28,7 +29,7 @@ async function imageBlob(url) {
   throw new Error('image')
 }
 
-async function microlinkCapture(url, device, orientation) {
+async function microlinkCapture(url, device, orientation, scheme) {
   const v = viewportOf(device, orientation)
   const mobile = device.type === 'phone' || device.type === 'tablet'
   const params = new URLSearchParams({
@@ -44,6 +45,7 @@ async function microlinkCapture(url, device, orientation) {
     'viewport.isLandscape': String(v.w > v.h && mobile),
     adblock: 'true',
   })
+  if (scheme) params.set('colorScheme', scheme)
   let r
   try {
     r = await fetch('https://api.microlink.io/?' + params.toString())
@@ -89,7 +91,7 @@ function uaKey(device) {
   return 'desktop'
 }
 
-async function ownCapture(url, device, orientation) {
+async function ownCapture(url, device, orientation, scheme) {
   const v = viewportOf(device, orientation)
   const mobile = device.type === 'phone' || device.type === 'tablet'
   const params = new URLSearchParams({
@@ -100,14 +102,16 @@ async function ownCapture(url, device, orientation) {
     mobile: mobile ? '1' : '0',
     ua: uaKey(device),
   })
+  if (scheme) params.set('scheme', scheme)
   const ctrl = new AbortController()
   const t = setTimeout(() => ctrl.abort(), 55000)
   try {
-    const r = await fetch('/api/capture?' + params.toString(), { signal: ctrl.signal })
+    const r = await fetch('/api/capture?' + params.toString(), { signal: ctrl.signal, headers: { 'x-ugbee-id': visitorId() } })
     if (!r.ok || !(r.headers.get('content-type') || '').startsWith('image/')) {
       let why = `HTTP ${r.status}`
       try {
-        why = (await r.json()).error || why
+        const j = await r.json()
+        why = j.detail ? `${j.error}: ${j.detail}` : j.error || why
       } catch {
         /* not json (e.g. running with npm run dev, where /api doesn't exist) */
       }
@@ -127,14 +131,18 @@ async function ownCapture(url, device, orientation) {
 }
 
 // onStep('own') when our browser starts, onStep('backup') when we move to the backup
-export async function cloudCapture(url, device, orientation, onStep = () => {}) {
+// scheme: '' (the site's default), 'light' or 'dark'
+export async function cloudCapture(url, device, orientation, onStep = () => {}, scheme = '') {
   onStep('own')
   try {
-    return await ownCapture(url, device, orientation)
+    return await ownCapture(url, device, orientation, scheme)
   } catch (e) {
+    // the daily allowance covers both clouds, so a used-up allowance doesn't move on to the backup
+    if (e?.message === 'daily limit') throw new Error('quota')
     console.warn('[ugbee] own cloud capture unavailable, trying backup:', e?.message)
+    onStep('why', e?.message === 'The user aborted a request.' ? 'took too long' : e?.message)
   }
   onStep('backup')
-  const res = await microlinkCapture(url, device, orientation)
+  const res = await microlinkCapture(url, device, orientation, scheme)
   return { ...res, via: 'microlink' }
 }

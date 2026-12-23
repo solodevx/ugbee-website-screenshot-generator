@@ -12,6 +12,8 @@ Free website screenshots inside realistic device frames. No sign-up, no watermar
 | `extension/` | The Chrome extension. Separate from the website; the website ignores it |
 | `brand/` | Logo files (PNG + SVG) |
 | `api/capture.js` | ugbeé's own cloud capture: a real Chromium on Vercel photographs the page as the chosen device. Free Hobby allowance, shared by all visitors. Microlink is used only as a backup. Runs only on Vercel |
+| `api/health.js` | Open `/api/health` to check the capture browser starts and light/dark work. Shows `"ok": true` when all is well |
+| `api/_lib/browser.js` | Starts the capture browser: Chromium on Vercel, your own Chrome or Edge on your computer |
 | `api/_lib/guard.js` | Safety checks so the capture browser can never reach private servers |
 | `vercel.json` | Gives the capture function up to 60 seconds and includes the Chromium files |
 | `api/frame-check.js` | Tiny free Vercel function that checks whether a site allows previews. Runs only on Vercel, not with `npm run dev` |

@@ -134,6 +134,81 @@ export default function Hero3D({ theme }) {
       island.position.set(0, SH / 2 - 0.06, D / 2 + 0.004)
       phone.add(island)
 
+      // A few other phones floating behind, so people see it's not only for iPhone.
+      const roundedRect = (w, h, rr) => {
+        const sh = new THREE.Shape()
+        sh.moveTo(-w / 2 + rr, -h / 2)
+        sh.lineTo(w / 2 - rr, -h / 2)
+        sh.quadraticCurveTo(w / 2, -h / 2, w / 2, -h / 2 + rr)
+        sh.lineTo(w / 2, h / 2 - rr)
+        sh.quadraticCurveTo(w / 2, h / 2, w / 2 - rr, h / 2)
+        sh.lineTo(-w / 2 + rr, h / 2)
+        sh.quadraticCurveTo(-w / 2, h / 2, -w / 2, h / 2 - rr)
+        sh.lineTo(-w / 2, -h / 2 + rr)
+        sh.quadraticCurveTo(-w / 2, -h / 2, -w / 2 + rr, -h / 2)
+        const g = new THREE.ShapeGeometry(sh, 10)
+        const pp = g.attributes.position
+        const uu = g.attributes.uv
+        for (let i = 0; i < pp.count; i++) uu.setXY(i, (pp.getX(i) + w / 2) / w, (pp.getY(i) + h / 2) / h)
+        return g
+      }
+      const blackMat = new THREE.MeshBasicMaterial({ color: 0x000000 })
+      const satTextures = []
+      const makeSat = ({ w, h, corner, color, kind, start }) => {
+        const g = new THREE.Group()
+        const d = 0.08
+        const mat = new THREE.MeshPhysicalMaterial({ color, metalness: 0.75, roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.2 })
+        g.add(new THREE.Mesh(new RoundedBoxGeometry(w, h, d, 6, corner), mat))
+        const sw = w - 0.05
+        const shh = h - 0.05
+        const t = tex.clone()
+        const v = (600 * (shh / sw)) / 3200
+        t.repeat.set(1, v)
+        t.offset.set(0, 1 - v - start * (1 - v))
+        t.userData = { v, start }
+        satTextures.push(t)
+        const bezel = new THREE.Mesh(roundedRect(w - 0.014, h - 0.014, Math.max(0.02, corner - 0.008)), blackMat)
+        bezel.position.z = d / 2 + 0.0008
+        g.add(bezel)
+        const scr = new THREE.Mesh(roundedRect(sw, shh, Math.max(0.02, corner - 0.03)), new THREE.MeshBasicMaterial({ map: t, toneMapped: false }))
+        scr.position.z = d / 2 + 0.0015
+        g.add(scr)
+        const hole = new THREE.Mesh(new THREE.CircleGeometry(0.022, 20), blackMat)
+        hole.position.set(0, shh / 2 - 0.05, d / 2 + 0.003)
+        g.add(hole)
+        const camMat = new THREE.MeshPhysicalMaterial({ color: 0x0b0b0e, metalness: 0.2, roughness: 0.05, clearcoat: 1 })
+        const lens = (x, y, rad = 0.045) => {
+          const l = new THREE.Mesh(new THREE.CylinderGeometry(rad, rad, 0.03, 28), camMat)
+          l.rotation.x = Math.PI / 2
+          l.position.set(x, y, -d / 2 - 0.015)
+          g.add(l)
+        }
+        if (kind === 'galaxy') [0.5, 0.36, 0.22].forEach((y) => lens(-w / 2 + 0.13, h / 2 - 0.62 + y))
+        if (kind === 'pixel') {
+          const bar = new THREE.Mesh(new RoundedBoxGeometry(w - 0.02, 0.17, 0.05, 4, 0.06), mat)
+          bar.position.set(0, h / 2 - 0.3, -d / 2 - 0.02)
+          g.add(bar)
+          lens(-0.12, h / 2 - 0.3, 0.04)
+          lens(0.02, h / 2 - 0.3, 0.04)
+        }
+        if (kind === 'oneplus') {
+          const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.035, 40), mat)
+          ring.rotation.x = Math.PI / 2
+          ring.position.set(-0.08, h / 2 - 0.3, -d / 2 - 0.02)
+          g.add(ring)
+          lens(-0.13, h / 2 - 0.24, 0.04)
+          lens(-0.03, h / 2 - 0.24, 0.04)
+          lens(-0.08, h / 2 - 0.36, 0.04)
+        }
+        scene.add(g)
+        return g
+      }
+      const sats = [
+        { obj: makeSat({ w: 0.78, h: 1.68, corner: 0.06, color: 0x8f9bb0, kind: 'galaxy', start: 0.3 }), base: [-1.25, 0.18, -1.5], ry: 0.38, ph: 0 }, // Galaxy, Titanium Silverblue
+        { obj: makeSat({ w: 0.78, h: 1.7, corner: 0.13, color: 0xe9e4da, kind: 'pixel', start: 0.6 }), base: [1.3, 0.5, -1.7], ry: -0.4, ph: 2 }, // Pixel, Porcelain
+      ]
+      sats.forEach((x) => x.obj.scale.setScalar(0.62))
+
       // soft contact shadow
       const sc = document.createElement('canvas')
       sc.width = sc.height = 128
@@ -162,6 +237,7 @@ export default function Hero3D({ theme }) {
         const fresh = paintDemoSite(600, 3200, isDark)
         pageCanvas.getContext('2d').drawImage(fresh, 0, 0)
         tex.needsUpdate = true
+        satTextures.forEach((t) => (t.needsUpdate = true))
         sg.clearRect(0, 0, 128, 128)
         const g2 = sg.createRadialGradient(64, 64, 0, 64, 64, 64)
         g2.addColorStop(0, isDark ? 'rgba(0,0,0,.55)' : 'rgba(38,30,25,.28)')
@@ -179,6 +255,11 @@ export default function Hero3D({ theme }) {
         camera.aspect = w / h
         camera.position.z = w / h < 0.8 ? 5.0 : 4.15
         camera.updateProjectionMatrix()
+        const narrow = w / h < 1.05
+        sats.forEach((x) => {
+          x.spread = narrow ? 0.62 : 1
+          x.obj.scale.setScalar(narrow ? 0.5 : 0.62)
+        })
       }
       resize()
       const ro = new ResizeObserver(resize)
@@ -208,6 +289,44 @@ export default function Hero3D({ theme }) {
         return from + (to - from) * ease(p)
       }
 
+      const placeSats = (t) => {
+        sats.forEach((x) => {
+          const k = x.spread ?? 1
+          x.obj.position.set(x.base[0] * k, x.base[1] + Math.sin(t * 0.7 + x.ph) * 0.06, x.base[2])
+          x.obj.rotation.set(-0.05 + my * 0.04, x.ry + Math.sin(t * 0.35 + x.ph) * 0.18 + mx * 0.1, 0.03 * Math.sin(t * 0.5 + x.ph))
+        })
+        satTextures.forEach((tt) => {
+          const { v, start } = tt.userData
+          const p = (start + t * 0.012) % 1
+          tt.offset.y = 1 - v - (p < 0.5 ? p * 2 : (1 - p) * 2) * (1 - v)
+        })
+      }
+
+      // Some browsers on some graphics chips say 3D works but draw nothing.
+      // Right after a few frames we look at the middle of the picture; if it's empty we show the still image instead.
+      const gl = renderer.getContext()
+      const drewSomething = () => {
+        const w = gl.drawingBufferWidth
+        const h = gl.drawingBufferHeight
+        const px = new Uint8Array(4)
+        for (const [fx, fy] of [[0.5, 0.5], [0.5, 0.4], [0.5, 0.6], [0.45, 0.5], [0.55, 0.5]]) {
+          gl.readPixels(Math.floor(w * fx), Math.floor(h * fy), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px)
+          if (px[3] > 0) return true
+        }
+        return false
+      }
+      let frames = 0
+      const checkFrame = () => {
+        frames++
+        if (frames === 6 && !drewSomething()) {
+          disposed = true
+          setTimeout(() => {
+            setFailed(true)
+            cleanup()
+          }, 0)
+        }
+      }
+
       let visible = true
       const io = new IntersectionObserver(([e]) => (visible = e.isIntersecting))
       io.observe(el)
@@ -226,11 +345,16 @@ export default function Hero3D({ theme }) {
         phone.position.y = Math.sin(t * 0.9) * 0.04
         shadow.scale.x = 1 - Math.sin(t * 0.9) * 0.05
         tex.offset.y = 1 - view - scrollAt(t) * maxScroll
+        placeSats(t)
         renderer.render(scene, camera)
+        if (frames < 6) checkFrame()
       }
       if (still) {
         tex.offset.y = 1 - view - 0.18 * maxScroll
+        placeSats(0)
         renderer.render(scene, camera)
+        frames = 5
+        checkFrame()
       } else loop()
 
       cleanup = () => {
@@ -256,7 +380,7 @@ export default function Hero3D({ theme }) {
 
   return (
     <div className="hero-stage" ref={host} aria-hidden="true">
-      {failed && <div className="hero-fallback">A phone scrolling through a website</div>}
+      {failed && <img className="hero-fallback-img" src={theme === 'dark' ? '/hero-dark.webp' : '/hero-light.webp'} alt="" />}
     </div>
   )
 }

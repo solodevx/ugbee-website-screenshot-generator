@@ -23,15 +23,20 @@ import {
   ArrowCounterClockwise,
   Sparkle,
   CheckCircle,
+  Info,
+  CircleHalf,
+  Sun,
+  Moon,
   XCircle,
 } from '@phosphor-icons/react'
 import { DEVICES, GROUPS, SETS, byId, finishesFor } from '../lib/devices'
-import { GRADIENTS, SOLIDS, renderSingle, renderSet, canvasToBlob, rawShotBlob, download, zipBlobs, ext, slug, frameSize, exportScale } from '../lib/render'
+import { GRADIENTS, SOLIDS, renderSingle, renderSet, canvasToBlob, CANVAS_BLOCKED, CANVAS_EMPTY, rawShotBlob, download, zipBlobs, ext, slug, frameSize, exportScale } from '../lib/render'
 import { addRecent, listRecent, clearRecent, RECENT_LIFETIME_MIN } from '../lib/history'
 import { captureElement, tabCaptureSupported, stopTabCapture } from '../lib/tabCapture'
 import { detectDevice } from '../lib/detect'
 import { normaliseUrl, checkEmbeddable } from '../lib/url'
 import { cloudCapture } from '../lib/cloud'
+import { cloudLeft, spendCloud, nextFreeIn, canCapture, siteUsedToday, DAILY_CLOUD, LOCAL } from '../lib/quota'
 import DeviceView from './DeviceView'
 
 const D = { weight: 'duotone' }
@@ -79,7 +84,7 @@ function bgCss(b) {
 }
 
 // The status bar under the device while the Capture button works through its options.
-function CaptureStatus({ flow, onExtension, onUpload, onRetry }) {
+function CaptureStatus({ flow, onUpload, onRetry }) {
   const icon = (st) =>
     st === 'working' || st === 'checking' ? (
       <CircleNotch size={15} className="spin" />
@@ -91,31 +96,38 @@ function CaptureStatus({ flow, onExtension, onUpload, onRetry }) {
   const liveText = {
     checking: 'Checking live preview…',
     yes: 'Live preview ready — scroll to the part you want, then press Capture this view',
-    no: 'Live preview: this site doesn’t allow it',
+    no: 'This site doesn’t allow live preview, so we’re using the cloud',
     device: 'Live preview needs a computer browser',
   }[flow.live]
-  const ownText = { working: `ugbeé cloud is capturing ${flow.device}…`, done: `ugbeé cloud captured ${flow.device}`, failed: 'ugbeé cloud couldn’t get it' }[flow.own]
-  const backupText = { working: 'Trying the backup cloud…', done: `Backup cloud captured ${flow.device}`, failed: 'Backup cloud couldn’t get it either' }[flow.backup]
+  const leftText = Number.isFinite(flow.left) ? ` · ${flow.left} of ${DAILY_CLOUD} websites left today` : ''
+  const ownText = {
+    working: `ugbeé cloud is capturing ${flow.device}…`,
+    done: `ugbeé cloud captured ${flow.device}${leftText}`,
+    failed: `ugbeé cloud couldn’t get it${flow.why ? ` (${flow.why})` : ''}`,
+  }[flow.own]
+  const backupText = { working: 'Trying the backup cloud…', done: `Backup cloud captured ${flow.device}${leftText}`, failed: 'Backup cloud couldn’t get it either' }[flow.backup]
   return (
     <div className="capture-status" role="status" aria-live="polite">
-      <span>{icon(flow.live)} {liveText}</span>
+      <span>{flow.live === 'no' || flow.live === 'device' ? <Info size={15} {...D} color="var(--duo)" /> : icon(flow.live)} {liveText}</span>
       {ownText && <span>{icon(flow.own)} {ownText}</span>}
       {backupText && <span>{icon(flow.backup)} {backupText}</span>}
       {flow.fail && (
         <span className="fail">
-          {flow.fail} Use the{' '}
-          <button className="linkish" onClick={onExtension}>
-            extension
-          </button>{' '}
-          or{' '}
+          {flow.fail} You can{' '}
           <button className="linkish" onClick={onUpload}>
             upload a screenshot
           </button>
-          , or{' '}
-          <button className="linkish" onClick={onRetry}>
-            try again
-          </button>
-          .
+          {flow.quota ? (
+            '.'
+          ) : (
+            <>
+              , or{' '}
+              <button className="linkish" onClick={onRetry}>
+                try again
+              </button>
+              .
+            </>
+          )}
         </span>
       )}
     </div>
@@ -154,6 +166,15 @@ export default function Studio({ incomingUrl, notify }) {
   // what the one Capture button is doing: live preview, then our cloud, then the backup cloud
   const [flow, setFlow] = useState(null)
   const [urlDirty, setUrlDirty] = useState(false)
+  // how the captured website looks: '' = its own default, 'light' or 'dark'
+  // each device has its own website look: '' (the site's default), 'light' or 'dark'
+  const [looks, setLooks] = useState(saved?.looks || {})
+  const looksRef = useRef(looks)
+  looksRef.current = looks
+  const lookOf = (id) => looks[id] || ''
+  // every cloud capture of this visit is kept, so switching devices or looks back is instant and free
+  const cacheRef = useRef(new Map())
+  const capKey = (url, id, o, look) => `${url}|${id}|${o || 'portrait'}|${look || ''}`
   const attemptedRef = useRef(new Set())
   const stageRef = useRef(null)
   const screenRef = useRef(null)
@@ -168,13 +189,13 @@ export default function Studio({ incomingUrl, notify }) {
 
   useEffect(() => {
     const { background, ...rest } = style
-    const keep = { activeId, selected, orient, finish, format, style: { ...rest, background: { ...background, image: null } } }
+    const keep = { activeId, selected, orient, finish, format, looks, style: { ...rest, background: { ...background, image: null } } }
     try {
       localStorage.setItem('ugbee-settings', JSON.stringify(keep))
     } catch {
       /* storage unavailable */
     }
-  }, [activeId, selected, orient, finish, format, style])
+  }, [activeId, selected, orient, finish, format, style, looks])
 
   useEffect(() => {
     listRecent().then(setRecent)
@@ -305,8 +326,9 @@ export default function Studio({ incomingUrl, notify }) {
     if (r.error) return setUrlError(r.error)
     setUrlError('')
     setUrlDirty(false)
+    // a new link replaces the cloud pictures on screen (they stay saved, so going back is free)
     setShots((p) => {
-      const n = { ...p }
+      const n = Object.fromEntries(Object.entries(p).filter(([, x]) => !x.via))
       delete n[activeId]
       return n
     })
@@ -325,29 +347,60 @@ export default function Studio({ incomingUrl, notify }) {
       target = r.url
     }
     setMode('link')
-    const keyOf = (id) => `${target}|${id}|${orient[id] || 'portrait'}`
+    const keyOf = (id) => capKey(target, id, orient[id], looksRef.current[id])
     ids.forEach((id) => attemptedRef.current.add(keyOf(id)))
     let done = 0
     for (const id of ids) {
       const d = byId[id]
+      const saved = cacheRef.current.get(keyOf(id))
+      if (saved) {
+        setShots((x) => ({ ...x, [id]: saved }))
+        setSelected((x) => (x.includes(id) ? x : [...x, id]))
+        done++
+        continue
+      }
+      if (!canCapture(target)) {
+        setFlow((f) => ({
+          live: f?.live || 'no',
+          own: '',
+          backup: '',
+          device: d.name,
+          fail: `You’ve captured ${DAILY_CLOUD} websites today. New websites are free again ${nextFreeIn()}. Websites you already captured today, live preview and uploads still work.`,
+          quota: true,
+          at: Date.now(),
+        }))
+        break
+      }
       setCloudBusy(d.name)
-      setFlow((f) => ({ live: f?.live || 'no', own: 'working', backup: '', device: d.name + (ids.length > 1 ? ` (${done + 1} of ${ids.length})` : ''), fail: '', at: Date.now() }))
+      setFlow((f) => ({ live: f?.live || 'no', own: 'working', backup: '', why: '', device: d.name + (ids.length > 1 ? ` (${done + 1} of ${ids.length})` : ''), fail: '', at: Date.now() }))
       try {
-        const res = await cloudCapture(target, d, orient[id] || 'portrait', (step) =>
-          setFlow((f) => ({ ...f, own: step === 'backup' ? 'failed' : 'working', backup: step === 'backup' ? 'working' : '' })),
+        const res = await cloudCapture(
+          target,
+          d,
+          orient[id] || 'portrait',
+          (step, why) =>
+            setFlow((f) =>
+              step === 'why' ? { ...f, why } : { ...f, own: step === 'backup' ? 'failed' : 'working', backup: step === 'backup' ? 'working' : '' },
+            ),
+          looksRef.current[id] || '',
         )
+        cacheRef.current.set(keyOf(id), res)
         setShots((x) => ({ ...x, [id]: res }))
         setSelected((x) => (x.includes(id) ? x : [...x, id]))
-        setFlow((f) => ({ ...f, [res.via === 'ugbee' ? 'own' : 'backup']: 'done', at: Date.now() }))
+        const left = spendCloud(target)
+        setFlow((f) => ({ ...f, [res.via === 'ugbee' ? 'own' : 'backup']: 'done', left, at: Date.now() }))
         done++
       } catch (err) {
         const fail =
-          err.message === 'limit'
-            ? 'Both cloud browsers are out of free captures for now.'
+          err.message === 'quota'
+            ? `You’ve captured ${DAILY_CLOUD} websites today. Websites you already captured today, live preview and uploads still work.`
+            : err.message === 'limit'
+            ? 'The cloud browsers are busy right now.'
             : err.message === 'offline'
               ? 'Couldn’t reach the cloud browsers. Check your connection or ad blocker.'
               : `This site blocks cloud browsers too.`
-        setFlow((f) => ({ ...f, own: f.own === 'working' ? 'failed' : f.own, backup: 'failed', fail, at: Date.now() }))
+        const quota = err.message === 'quota'
+        setFlow((f) => ({ ...f, own: quota ? '' : f.own === 'working' ? 'failed' : f.own, backup: quota ? '' : 'failed', fail, quota, at: Date.now() }))
         break
       }
     }
@@ -362,10 +415,40 @@ export default function Studio({ incomingUrl, notify }) {
     if (mode !== 'link' || !liveUrl || linkState !== 'blocked' || cloudBusy || flow?.fail) return
     const setIds = setId === 'selected' ? selected : SETS.find((x) => x.id === setId)?.devices || []
     const ids = view === 'set' ? setIds.filter((id) => !shots[id]) : shots[activeId] ? [] : [activeId]
-    const todo = ids.filter((id) => !attemptedRef.current.has(`${liveUrl}|${id}|${orient[id] || 'portrait'}`))
+    const todo = ids.filter((id) => !attemptedRef.current.has(capKey(liveUrl, id, orient[id], looks[id])))
     if (todo.length) cloudShot(todo)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mode, liveUrl, linkState, cloudBusy, view, setId, selected, shots, activeId, orient, flow?.fail])
+  }, [mode, liveUrl, linkState, cloudBusy, view, setId, selected, shots, activeId, orient, looks, flow?.fail])
+
+  // Website look for the device on screen (or every device in the set).
+  // Saved captures are reused; only a look that hasn't been captured yet is taken, and it's free for a website already captured today.
+  const setIdsNow = () => (setId === 'selected' ? selected : SETS.find((x) => x.id === setId)?.devices || [])
+  const changeScheme = (v) => {
+    const ids = view === 'set' ? setIdsNow() : [activeId]
+    if (ids.every((id) => lookOf(id) === v)) return
+    const next = { ...looks }
+    ids.forEach((id) => (next[id] = v))
+    setLooks(next)
+    looksRef.current = next
+    if (mode === 'link' && liveUrl) {
+      setFlow((f) => (f?.fail && !f.quota ? null : f))
+      setShots((p) => {
+        const n = { ...p }
+        ids.forEach((id) => {
+          if (!n[id]?.via) return
+          const hit = cacheRef.current.get(capKey(liveUrl, id, orient[id], v))
+          if (hit) n[id] = hit
+          else {
+            delete n[id]
+            attemptedRef.current.delete(capKey(liveUrl, id, orient[id], v))
+          }
+        })
+        return n
+      })
+      if (view === 'single') setIframeKey((k) => k + 1)
+    }
+  }
+  const siteScheme = view === 'set' ? (setIdsNow().every((id) => lookOf(id) === lookOf(setIdsNow()[0])) ? lookOf(setIdsNow()[0]) : null) : lookOf(activeId)
 
   const tryAgain = () => {
     attemptedRef.current = new Set()
@@ -396,7 +479,8 @@ export default function Studio({ incomingUrl, notify }) {
   useEffect(() => () => stopTabCapture(), [])
 
   const removeShot = () => {
-    attemptedRef.current.delete(`${liveUrl}|${activeId}|${orient[activeId] || 'portrait'}`)
+    attemptedRef.current.delete(capKey(liveUrl, activeId, orient[activeId], lookOf(activeId)))
+    cacheRef.current.delete(capKey(liveUrl, activeId, orient[activeId], lookOf(activeId)))
     setShots((p) => {
       const n = { ...p }
       delete n[activeId]
@@ -439,8 +523,8 @@ export default function Studio({ incomingUrl, notify }) {
     try {
       const blob = withFrame ? await canvasToBlob(await renderSingle(device, opts, shot, style), format, quality) : await rawShotBlob(shot, format, quality)
       await save(blob, `ugbee-${slug(device.name)}${withFrame ? '' : '-screenshot'}.${ext(format)}`)
-    } catch {
-      notify('Could not create the image. Try PNG, or a smaller size.')
+    } catch (err) {
+      notify([CANVAS_BLOCKED, CANVAS_EMPTY].includes(err?.message) ? err.message : 'Could not create the image. Try PNG, or a smaller size.')
     }
     setBusy('')
   }
@@ -451,8 +535,8 @@ export default function Studio({ incomingUrl, notify }) {
     try {
       const blob = await canvasToBlob(await renderSet(setEntries, style), format, quality)
       await save(blob, `ugbee-${setId === 'selected' ? 'set' : setId}.${ext(format)}`)
-    } catch {
-      notify('Could not create the set image.')
+    } catch (err) {
+      notify([CANVAS_BLOCKED, CANVAS_EMPTY].includes(err?.message) ? err.message : 'Could not create the set image.')
     }
     setBusy('')
   }
@@ -470,8 +554,8 @@ export default function Studio({ incomingUrl, notify }) {
       }
       if (setEntries.length >= 2) files.push({ name: `ugbee-set.${ext(format)}`, blob: await canvasToBlob(await renderSet(setEntries, style), format, quality) })
       download(await zipBlobs(files), 'ugbee-mockups.zip')
-    } catch {
-      notify('Could not build the ZIP.')
+    } catch (err) {
+      notify([CANVAS_BLOCKED, CANVAS_EMPTY].includes(err?.message) ? err.message : 'Could not build the ZIP.')
     }
     setBusy('')
   }
@@ -568,14 +652,50 @@ export default function Studio({ incomingUrl, notify }) {
                     {urlError}
                   </p>
                 </form>
+                {(() => {
+                  const left = cloudLeft()
+                  const thisOne = liveUrl && siteUsedToday(liveUrl)
+                  if (LOCAL) return <div className="quota-box">Testing without a daily limit.</div>
+                  return (
+                    <div className="quota-box" aria-live="polite">
+                      <div className="quota-row">
+                        <span>Free websites today</span>
+                        <b>
+                          {left} of {DAILY_CLOUD}
+                        </b>
+                      </div>
+                      <div className="quota-bar" aria-hidden="true">
+                        <i style={{ width: `${(left / DAILY_CLOUD) * 100}%` }} />
+                      </div>
+                      <p>
+                        {left > 0
+                          ? thisOne
+                            ? 'This website is saved: switch devices and looks as much as you like, free.'
+                            : 'ugbeé is free for everyone. Each website counts once, and a small daily limit keeps the cloud running for all of us.'
+                          : thisOne
+                            ? 'This website is saved: switch devices and looks freely. New websites are free again ' + nextFreeIn() + '.'
+                            : `You’ve captured today’s ${DAILY_CLOUD} websites. New ones are free again ${nextFreeIn()}. Live preview and uploads stay unlimited.`}
+                      </p>
+                    </div>
+                  )
+                })()}
+                <span className="label">Website look {view === 'set' ? '· all devices in the set' : '· this device'}</span>
+                <div className="seg" style={{ margin: '0 0 14px' }} role="group" aria-label="Website look">
+                  {[
+                    ['', 'Auto', CircleHalf],
+                    ['light', 'Light', Sun],
+                    ['dark', 'Dark', Moon],
+                  ].map(([v, label, Icon]) => (
+                    <button key={v || 'auto'} type="button" className={siteScheme === v ? 'on' : ''} onClick={() => changeScheme(v)} disabled={!!cloudBusy}>
+                      <Icon size={15} {...D} /> {label}
+                    </button>
+                  ))}
+                </div>
                 <ol className="steps">
                   <li>Paste a link and press <b>Capture</b>.</li>
                   <li>If the site allows it, it opens live: scroll to the part you want, then press <b>Capture this view</b>.</li>
                   <li>If not, our cloud browser captures the whole page for you. Drag inside the screen to pick the part.</li>
                 </ol>
-                <p className="hint" style={{ margin: '0 0 12px' }}>
-                  Switch devices or open Set and each one is captured automatically. Free, no sign-up, no watermark.
-                </p>
                 <div className="note">
                   <PuzzlePiece size={22} {...D} color="var(--duo)" style={{ flex: 'none' }} />
                   <div>
@@ -963,6 +1083,8 @@ export default function Studio({ incomingUrl, notify }) {
                 screenRef={screenRef}
                 onOffset={setOffset}
                 onDropFile={(f) => applyImage(f)}
+                siteScheme={siteScheme}
+                outOfCaptures={!canCapture(liveUrl)}
                 style={{ filter: captureMode ? 'none' : shadowCss }}
               />
             </div>
@@ -992,7 +1114,6 @@ export default function Studio({ incomingUrl, notify }) {
             <div className="stage-note status-note">
               <CaptureStatus
                 flow={flow}
-                onExtension={() => document.getElementById('extension')?.scrollIntoView({ behavior: 'smooth' })}
                 onUpload={() => {
                   setMode('upload')
                   setTab('source')

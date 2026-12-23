@@ -1,11 +1,11 @@
 import { useMemo, useRef, useState } from 'react'
-import { ShieldWarning, CircleNotch } from '@phosphor-icons/react'
+import { Coffee, Camera, CircleNotch } from '@phosphor-icons/react'
 import { frameSVG, placeShot } from '../lib/frames'
 
 // Shows a device frame at a given scale. The screen holds a live iframe (at the device's real CSS width,
 // scaled down), a captured/uploaded image that can be dragged up and down, a "site blocks previews" notice,
 // or an empty drop target.
-export default function DeviceView({ device, opts, shot, liveUrl, linkState, scale, captureMode, screenRef, onOffset, onDropFile, iframeKey, style }) {
+export default function DeviceView({ device, opts, shot, liveUrl, linkState, scale, captureMode, screenRef, onOffset, onDropFile, iframeKey, style, siteScheme, outOfCaptures }) {
   const f = useMemo(() => frameSVG(device, opts), [device, opts])
   const s = f.screen
   const drag = useRef(null)
@@ -56,9 +56,20 @@ export default function DeviceView({ device, opts, shot, liveUrl, linkState, sca
     )
   } else if (liveUrl && linkState === 'blocked') {
     inner = (
-      <div className="screen-msg">
-        <ShieldWarning size={30} weight="duotone" color="#e8875a" />
-        <b>Preview blocked</b>
+      <div className="screen-msg soft">
+        {outOfCaptures ? (
+          <>
+            <Coffee size={28} weight="duotone" color="#e8875a" />
+            <b>That’s today’s free captures</b>
+            <span>Live preview and uploads still work</span>
+          </>
+        ) : (
+          <>
+            <Camera size={28} weight="duotone" color="#e8875a" />
+            <b>Ready when you are</b>
+            <span>Press Capture to try again</span>
+          </>
+        )}
       </div>
     )
   } else if (live) {
@@ -69,7 +80,7 @@ export default function DeviceView({ device, opts, shot, liveUrl, linkState, sca
         src={liveUrl}
         referrerPolicy="no-referrer"
         sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
-        style={{ width: s.w, height: s.h, transform: `scale(${iframeScale})` }}
+        style={{ width: s.w, height: s.h, transform: `scale(${iframeScale})`, colorScheme: siteScheme || 'normal' }}
       />
     )
   } else {
