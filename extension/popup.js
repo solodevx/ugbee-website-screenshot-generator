@@ -7,9 +7,10 @@ const GROUPS = [
   ['Laptops', 'laptop'],
   ['Desktops', 'desktop'],
 ]
-const stored = await chrome.storage.local.get(['ids', 'orientation', 'site'])
+const stored = await chrome.storage.local.get(['ids', 'orientation', 'look'])
 let ids = stored.ids || ['iphone-17-pro', 'galaxy-s26-ultra', 'ipad-air-11', 'macbook-air-13']
 let orientation = stored.orientation || 'portrait'
+let look = stored.look || ''
 
 const ask = (msg) => chrome.runtime.sendMessage(msg)
 const showError = (t) => ($('#error').textContent = t || '')
@@ -44,7 +45,10 @@ function renderList(disabled) {
 }
 
 function setOrientationUI() {
-  document.querySelectorAll('.seg button').forEach((b) => b.classList.toggle('on', b.dataset.o === orientation))
+  document.querySelectorAll('#orient button').forEach((b) => b.classList.toggle('on', b.dataset.o === orientation))
+}
+function setLookUI() {
+  document.querySelectorAll('#look button').forEach((b) => b.classList.toggle('on', b.dataset.l === look))
 }
 
 async function refresh() {
@@ -53,7 +57,7 @@ async function refresh() {
   $('#idle').hidden = !!st
   $('#live').hidden = !st
   renderList(!!st)
-  document.querySelectorAll('.seg button').forEach((b) => (b.disabled = !!st))
+  document.querySelectorAll('#orient button').forEach((b) => (b.disabled = !!st))
   if (st) {
     $('#status').textContent = `Live: ${st.ids.length} device${st.ids.length > 1 ? 's' : ''} · ${st.orientation}`
     const sel = $('#preview')
@@ -70,7 +74,17 @@ async function refresh() {
   }
 }
 
-document.querySelectorAll('.seg button').forEach((b) =>
+// the look can change any time, even while a tab is live
+document.querySelectorAll('#look button').forEach((b) =>
+  b.addEventListener('click', async () => {
+    look = b.dataset.l
+    chrome.storage.local.set({ look })
+    setLookUI()
+    await ask({ cmd: 'look', look })
+  }),
+)
+
+document.querySelectorAll('#orient button').forEach((b) =>
   b.addEventListener('click', () => {
     orientation = b.dataset.o
     chrome.storage.local.set({ orientation })
@@ -83,7 +97,7 @@ $('#start').addEventListener('click', async () => {
   const order = DEVICES.map((d) => d.id).filter((id) => ids.includes(id))
   if (!order.length) return showError('Tick at least one device.')
   $('#start').disabled = true
-  const r = await ask({ cmd: 'start', ids: order, orientation })
+  const r = await ask({ cmd: 'start', ids: order, orientation, look })
   $('#start').disabled = false
   if (!r?.ok) return showError(r?.error || 'Could not start on this tab.')
   window.close()
@@ -110,18 +124,6 @@ $('#stop').addEventListener('click', async () => {
   refresh()
 })
 
-const siteInput = $('#site')
-siteInput.value = stored.site || ''
-siteInput.addEventListener('change', () => {
-  const v = siteInput.value.trim()
-  try {
-    if (v) new URL(v)
-    chrome.storage.local.set({ site: v || 'https://ugbee.vercel.app' })
-    showError('')
-  } catch {
-    showError('That site address is not valid.')
-  }
-})
-
 setOrientationUI()
+setLookUI()
 refresh()

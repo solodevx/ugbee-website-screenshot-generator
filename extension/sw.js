@@ -1,12 +1,13 @@
 import { byId } from './devices.js'
 
-const DEFAULT_SITE = 'https://ugbee.vercel.app'
+// Captures open here. Running the site locally? Use the npm run dev address in localhost testing.
+const SITE = 'https://ugbee.vercel.app'
 
 const UA = {
-  apple: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1',
-  appleTab: 'Mozilla/5.0 (iPad; CPU OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1',
-  android: 'Mozilla/5.0 (Linux; Android 16; SM-S948B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36',
-  androidTab: 'Mozilla/5.0 (Linux; Android 16; SM-X730) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36',
+  apple: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1',
+  appleTab: 'Mozilla/5.0 (iPad; CPU OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1',
+  android: 'Mozilla/5.0 (Linux; Android 15; Pixel 9 Pro) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Mobile Safari/537.36',
+  androidTab: 'Mozilla/5.0 (Linux; Android 15; SM-X520) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36',
 }
 
 const getState = async () => (await chrome.storage.session.get('state')).state || null
@@ -25,7 +26,7 @@ function viewport(d, orientation) {
   return land ? { w: d.h, h: d.w } : { w: d.w, h: d.h }
 }
 
-async function emulate(tabId, d, orientation) {
+async function emulate(tabId, d, orientation, look = '') {
   const v = viewport(d, orientation)
   const mobile = d.type === 'phone' || d.type === 'tablet'
   await send(tabId, 'Emulation.setDeviceMetricsOverride', {
@@ -40,6 +41,12 @@ async function emulate(tabId, d, orientation) {
   await send(tabId, 'Emulation.setUserAgentOverride', { userAgent: uaFor(d) || navigator.userAgent })
   await send(tabId, 'Emulation.setTouchEmulationEnabled', mobile ? { enabled: true, maxTouchPoints: 5 } : { enabled: false })
   await send(tabId, 'Emulation.setScrollbarsHidden', { hidden: true }).catch(() => {})
+  await setLook(tabId, look)
+}
+
+// Website look: '' keeps the site's own default, 'light' or 'dark' asks the site for that mode.
+async function setLook(tabId, look) {
+  await send(tabId, 'Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: look || '' }] }).catch(() => {})
 }
 
 // Remembers which element is at the top of the screen, so every device is captured at the same section.
@@ -78,15 +85,19 @@ async function attach(tabId) {
   }
 }
 
-async function start({ ids, orientation, tabId }) {
+async function start({ ids, orientation, look = '', tabId }) {
   const [tab] = tabId ? [await chrome.tabs.get(tabId)] : await chrome.tabs.query({ active: true, currentWindow: true })
-  if (!tab?.id || !/^https?:/.test(tab.url || '')) throw new Error('Open a normal website tab first.')
-  await attach(tab.id)
+  if (!tab?.id || (tab.url && !/^https?:/.test(tab.url))) throw new Error('Open a normal website tab first.')
+  try {
+    await attach(tab.id)
+  } catch (e) {
+    throw new Error(/chrome|edge|extension|webstore|gallery/i.test(String(e?.message)) ? 'Browser pages and extension stores can’t be captured. Open a normal website tab first.' : e?.message || 'Could not start on this tab.')
+  }
   await send(tab.id, 'Page.enable')
   const first = byId[ids[0]]
-  await emulate(tab.id, first, orientation)
+  await emulate(tab.id, first, orientation, look)
   await send(tab.id, 'Page.reload', { ignoreCache: false })
-  await setState({ tabId: tab.id, ids, orientation, previewing: first.id })
+  await setState({ tabId: tab.id, ids, orientation, look, previewing: first.id })
   return { ok: true }
 }
 
@@ -94,7 +105,7 @@ async function switchPreview(id) {
   const st = await getState()
   if (!st) throw new Error('Start a session first.')
   const a = JSON.parse(await evaluate(st.tabId, ANCHOR_READ))
-  await emulate(st.tabId, byId[id], st.orientation)
+  await emulate(st.tabId, byId[id], st.orientation, st.look)
   await wait(500)
   await evaluate(st.tabId, anchorApply(a))
   await setState({ ...st, previewing: id })
@@ -104,14 +115,14 @@ async function switchPreview(id) {
 async function captureAll() {
   const st = await getState()
   if (!st) throw new Error('Start a session first.')
-  const { tabId, ids, orientation } = st
+  const { tabId, ids, orientation, look = '' } = st
   chrome.action.setBadgeText({ text: '…' })
   chrome.action.setBadgeBackgroundColor({ color: '#b4532a' })
   const anchor = JSON.parse(await evaluate(tabId, ANCHOR_READ))
   const shots = []
   for (const id of ids) {
     const d = byId[id]
-    await emulate(tabId, d, orientation)
+    await emulate(tabId, d, orientation, look)
     await wait(700)
     await evaluate(tabId, anchorApply(anchor))
     await wait(450)
@@ -120,13 +131,12 @@ async function captureAll() {
     shots.push({ deviceId: id, src: 'data:image/png;base64,' + data, w: Math.round(v.w * d.dpr), h: Math.round(v.h * d.dpr) })
   }
   const prev = byId[st.previewing] || byId[ids[0]]
-  await emulate(tabId, prev, orientation)
+  await emulate(tabId, prev, orientation, look)
   await wait(300)
   await evaluate(tabId, anchorApply(anchor))
-  const { site = DEFAULT_SITE } = await chrome.storage.local.get('site')
-  await chrome.storage.local.set({ pending: { shots, orientation, site, time: Date.now() } })
+  await chrome.storage.local.set({ pending: { shots, orientation, look, time: Date.now() } })
   chrome.action.setBadgeText({ text: '' })
-  await chrome.tabs.create({ url: site.replace(/\/$/, '') + '/#studio' })
+  await chrome.tabs.create({ url: SITE + '/#studio' })
   return { ok: true, count: shots.length }
 }
 
@@ -137,6 +147,7 @@ async function stop() {
       await send(st.tabId, 'Emulation.clearDeviceMetricsOverride')
       await send(st.tabId, 'Emulation.setUserAgentOverride', { userAgent: navigator.userAgent })
       await send(st.tabId, 'Emulation.setTouchEmulationEnabled', { enabled: false })
+      await setLook(st.tabId, '')
       await chrome.debugger.detach({ tabId: st.tabId })
     } catch {
       // tab closed or already detached
@@ -165,6 +176,14 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
     start: () => start(msg),
     preview: () => switchPreview(msg.id),
     capture: () => captureAll(),
+    look: async () => {
+      const st = await getState()
+      if (st) {
+        await setLook(st.tabId, msg.look || '')
+        await setState({ ...st, look: msg.look || '' })
+      }
+      return { ok: true }
+    },
     stop: () => stop(),
     status: async () => ({ ok: true, state: await getState() }),
   }[msg?.cmd]

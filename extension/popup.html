@@ -13,9 +13,16 @@
       </div>
     </header>
 
-    <div class="seg" role="group" aria-label="Orientation">
+    <div class="seg" id="orient" role="group" aria-label="Orientation">
       <button data-o="portrait" class="on">Portrait</button>
       <button data-o="landscape">Landscape</button>
+    </div>
+
+    <span class="label">Website look</span>
+    <div class="seg" id="look" role="group" aria-label="Website look">
+      <button data-l="" class="on">Auto</button>
+      <button data-l="light">Light</button>
+      <button data-l="dark">Dark</button>
     </div>
 
     <div id="list" class="list"></div>
@@ -35,12 +42,10 @@
 
     <p id="error" class="error" role="alert"></p>
 
-    <details>
-      <summary>Settings</summary>
-      <label class="label" for="site">ugbeé site address</label>
-      <input id="site" type="url" placeholder="https://ugbee.vercel.app" />
-      <p class="hint">Where captures open. Change this if you host ugbeé somewhere else.</p>
-    </details>
+    <footer>
+      <a href="https://ugbee.vercel.app" target="_blank" rel="noreferrer">Open ugbeé</a>
+      <span>Free · no watermark</span>
+    </footer>
     <script type="module" src="popup.js"></script>
   </body>
 </html>

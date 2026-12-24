@@ -269,6 +269,7 @@ export default function Studio({ incomingUrl, notify }) {
         setSelected((p) => Array.from(new Set([...p, ...ids])))
         setActiveId(ids[0])
         if (e.data.orientation) setOrient((p) => ({ ...p, ...Object.fromEntries(ids.map((id) => [id, e.data.orientation])) }))
+        if (typeof e.data.look === 'string') setLooks((p) => ({ ...p, ...Object.fromEntries(ids.map((id) => [id, e.data.look])) }))
         setLiveUrl('')
         setView(ids.length > 1 ? 'set' : 'single')
         notify(`${ids.length} capture${ids.length > 1 ? 's' : ''} received from the extension`)
@@ -492,6 +493,7 @@ export default function Studio({ incomingUrl, notify }) {
   const setOffset = (v) => setShots((p) => ({ ...p, [activeId]: { ...p[activeId], offset: v } }))
   const toggleSelected = (id) => setSelected((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]))
 
+  const [setBuilding, setSetBuilding] = useState(false)
   const setEntries = useMemo(() => {
     const ids = setId === 'selected' ? selected : SETS.find((s) => s.id === setId)?.devices || []
     return ids.filter((id) => shots[id]).map((id) => ({ device: byId[id], opts: optsFor(id), shot: shots[id] }))
@@ -501,9 +503,16 @@ export default function Studio({ incomingUrl, notify }) {
     if (view !== 'set') return
     if (setEntries.length < 1) return setSetPreview(null)
     let gone = false
+    setSetBuilding(true)
     const t = setTimeout(async () => {
-      const c = await renderSet(setEntries, { ...style, scale: 100 }, 1600)
-      if (!gone) setSetPreview(c.toDataURL('image/png'))
+      try {
+        const c = await renderSet(setEntries, { ...style, scale: 100 }, 1600)
+        if (!gone) setSetPreview(c.toDataURL('image/png'))
+      } catch {
+        /* keep the last preview */
+      } finally {
+        if (!gone) setSetBuilding(false)
+      }
     }, 180)
     return () => {
       gone = true
@@ -1090,6 +1099,11 @@ export default function Studio({ incomingUrl, notify }) {
             </div>
           ) : setPreview && setEntries.length ? (
             <img src={setPreview} alt="Preview of the combined set" style={{ width: '100%', height: '100%', objectFit: 'contain', borderRadius: 10, position: 'absolute', inset: 0, padding: 20 }} />
+          ) : setBuilding && setEntries.length ? (
+            <div className="empty-card">
+              <CircleNotch size={26} className="spin" style={{ margin: '0 auto 8px', display: 'block' }} />
+              Building your set…
+            </div>
           ) : (
             <div className="empty-card">
               <Stack size={30} {...D} color="var(--duo)" style={{ margin: '0 auto 8px' }} />

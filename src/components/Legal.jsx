@@ -59,6 +59,17 @@ function Privacy() {
       </p>
       <p>Please don’t capture pages with personal or private information in their address.</p>
 
+      <h2>The ugbeé browser extension</h2>
+      <p>
+        The extension shows the tab you choose as a phone, tablet or laptop and takes screenshots of it, using your browser’s built-in device tools. It only works on
+        a tab when you press Start or the shortcut.
+      </p>
+      <ul>
+        <li>Screenshots stay in your browser. They are handed straight to the ugbeé page on your device and are never sent to us or anyone else.</li>
+        <li>It saves only your chosen devices, orientation and look, so they’re ready next time.</li>
+        <li>It doesn’t read your browsing history, collect personal information or track you, and it runs on the ugbeé site only to hand over your screenshots.</li>
+      </ul>
+
       <h2>Hosting</h2>
       <p>
         ugbeé is hosted on{' '}

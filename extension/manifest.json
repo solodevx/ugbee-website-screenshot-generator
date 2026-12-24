@@ -1,21 +1,49 @@
 {
   "manifest_version": 3,
-  "name": "ugbeé — website screenshots on real devices",
+  "name": "ugbeé: website screenshots on real devices",
   "short_name": "ugbeé",
-  "version": "0.1.0",
-  "description": "See any website as an iPhone, Galaxy, Pixel, iPad or MacBook would, scroll to the part you love, and capture every device at once. Free, no watermark.",
-  "icons": { "16": "icons/icon16.png", "32": "icons/icon32.png", "48": "icons/icon48.png", "128": "icons/icon128.png" },
-  "action": { "default_popup": "popup.html", "default_title": "ugbeé capture" },
-  "background": { "service_worker": "sw.js", "type": "module" },
-  "permissions": ["debugger", "activeTab", "storage", "unlimitedStorage", "tabs"],
+  "version": "1.0.0",
+  "description": "See any website as an iPhone, Galaxy, Pixel, iPad or MacBook shows it, in light or dark mode. Scroll to the part you love and capture every device at once. Free, no watermark.",
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "ugbeé capture"
+  },
+  "background": {
+    "service_worker": "sw.js",
+    "type": "module"
+  },
+  "permissions": [
+    "debugger",
+    "activeTab",
+    "storage",
+    "unlimitedStorage"
+  ],
   "commands": {
-    "capture": { "suggested_key": { "default": "Alt+Shift+S" }, "description": "Capture the selected devices at the current spot" }
+    "capture": {
+      "suggested_key": {
+        "default": "Alt+Shift+S"
+      },
+      "description": "Capture the ticked devices at the current spot"
+    }
   },
   "content_scripts": [
     {
-      "matches": ["https://*.vercel.app/*", "https://*.pages.dev/*", "https://*.netlify.app/*", "http://localhost/*", "http://127.0.0.1/*"],
-      "js": ["bridge.js"],
+      "matches": [
+        "https://ugbee.vercel.app/*",
+        "http://localhost/*",
+        "http://127.0.0.1/*"
+      ],
+      "js": [
+        "bridge.js"
+      ],
       "run_at": "document_idle"
     }
-  ]
+  ],
+  "homepage_url": "https://ugbee.vercel.app"
 }
