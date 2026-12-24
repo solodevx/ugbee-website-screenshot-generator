@@ -2,20 +2,72 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="description" content="Free website screenshot and device mockup generator. Paste a link, scroll to the part you love, and download it inside realistic iPhone, Galaxy, Pixel, iPad and MacBook frames. No sign-up, no watermark." />
-    <title>ugbeé · Free website screenshots in real device frames</title>
-    <script>
-      try {
-        var t = localStorage.getItem('ugbee-theme');
-        if (!t) t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-        document.documentElement.dataset.theme = t;
-      } catch (e) { document.documentElement.dataset.theme = 'light'; }
-    </script>
+    <title>Website Screenshot Generator &amp; Device Mockups, Free | ugbeé</title>
+    <meta name="description" content="Free website screenshot generator and device mockup tool. Paste a link, scroll to the part you love, and download it in realistic iPhone, Galaxy, Pixel, iPad and MacBook frames. No sign-up, no watermark." />
+    <link rel="canonical" href="https://ugbee.vercel.app/" />
+    <meta name="robots" content="index, follow, max-image-preview:large" />
+    <meta name="theme-color" content="#f5f2eb" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#15100d" media="(prefers-color-scheme: dark)" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/site.webmanifest" />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="ugbeé" />
+    <meta property="og:url" content="https://ugbee.vercel.app/" />
+    <meta property="og:title" content="ugbeé · Free website screenshot generator in real device frames" />
+    <meta property="og:description" content="Paste a link, pick the part you love, and download it on iPhone, Galaxy, Pixel, iPad and MacBook. Free, no sign-up, no watermark." />
+    <meta property="og:image" content="https://ugbee.vercel.app/og.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="ugbeé: website screenshots in real device frames" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="ugbeé · Free website screenshot generator in real device frames" />
+    <meta name="twitter:description" content="Paste a link, pick the part you love, and download it on iPhone, Galaxy, Pixel, iPad and MacBook. Free, no sign-up, no watermark." />
+    <meta name="twitter:image" content="https://ugbee.vercel.app/og.jpg" />
+
+    <script type="application/ld+json">{"@context": "https://schema.org", "@type": "WebApplication", "name": "ugbeé", "alternateName": ["ugbee", "ugbee website screenshot generator"], "url": "https://ugbee.vercel.app/", "description": "Free website screenshot generator and device mockup tool. Paste a link, scroll to the part you love, and download it in realistic iPhone, Galaxy, Pixel, iPad and MacBook frames. No sign-up, no watermark.", "applicationCategory": "DesignApplication", "operatingSystem": "Any (web browser)", "browserRequirements": "Requires JavaScript", "isAccessibleForFree": true, "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}, "image": "https://ugbee.vercel.app/og.jpg", "featureList": ["Website screenshot from a link", "Full-page cloud capture", "iPhone, Galaxy, Pixel, iPad and MacBook mockups", "Device sets: Apple, Android and mixed", "Light and dark website look", "PNG, JPG and WebP download", "Screenshot upload", "No watermark, no sign-up"]}</script>
+    <script type="application/ld+json">{"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": "Is it really free?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. No account, no trial, no watermark, no limit on downloads. Live preview and uploads are unlimited. Cloud captures are 5 websites a day per person — every device and look for those websites is free — so the service can reach everyone."}}, {"@type": "Question", "name": "Do you keep my screenshots?", "acceptedAnswer": {"@type": "Answer", "text": "No. Framing and downloads happen inside your browser, and uploads never leave your device. A cloud capture is taken on our server and sent straight back to you — it isn’t saved. Your last 10 downloads stay in your own browser for 2 hours, then they’re deleted."}}, {"@type": "Question", "name": "Why do some sites use a cloud capture?", "acceptedAnswer": {"@type": "Answer", "text": "Many websites (Google, eBay, banks) don’t allow being shown inside other pages. When that happens, ugbeé captures the page in a real browser in the cloud instead, and you drag inside the screen to pick the part you want."}}, {"@type": "Question", "name": "Which devices are included?", "acceptedAnswer": {"@type": "Answer", "text": "iPhone 17 Pro, 17 Pro Max and Air, Galaxy S26 and S26 Ultra, Pixel 10 Pro, OnePlus 15, iPad Air and Pro, Galaxy Tab, MacBook Air and Pro, plus the most common Windows laptop and desktop screen sizes."}}, {"@type": "Question", "name": "Does it work on my phone?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. Paste a link and ugbeé captures it in the cloud, or upload a screenshot. Live preview capture needs Chrome, Edge or Firefox on a computer."}}]}</script>
+    <script src="/theme.js"></script>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <!-- Readable before JavaScript runs (search engines, link previews). The app replaces it when it loads. -->
+      <main class="seo-fallback">
+        <h1>Free website screenshot generator with real device mockups</h1>
+        <p>Free website screenshot generator and device mockup tool. Paste a link, scroll to the part you love, and download it in realistic iPhone, Galaxy, Pixel, iPad and MacBook frames. No sign-up, no watermark.</p>
+        <h2>How it works</h2>
+        <ol>
+          <li>Paste a link to any website, or upload your own screenshot.</li>
+          <li>Scroll inside the device to the part you want: hero, about section, pricing or footer.</li>
+          <li>Pick devices and style, then download a single mockup, a device set or a ZIP of everything.</li>
+        </ol>
+        <h2>Devices</h2>
+        <p>iPhone 17 Pro, iPhone 17 Pro Max, iPhone Air, Samsung Galaxy S26 and S26 Ultra, Google Pixel 10 Pro, OnePlus 15, iPad Air, iPad Pro, Galaxy Tab, MacBook Air, MacBook Pro, and common Windows laptop and desktop screen sizes, in their official colours.</p>
+        <h2>Features</h2>
+        <ul>
+          <li>Full-page cloud capture for sites that block previews, in light or dark mode</li>
+          <li>Apple, Android and mixed device sets, arranged like a product shot</li>
+          <li>Backgrounds, padding, shadow and corner styling</li>
+          <li>PNG, JPG and WebP downloads at the device’s real sharpness</li>
+          <li>Free forever: no account, no watermark</li>
+        </ul>
+        <h2>Questions</h2>
+          <h3>Is it really free?</h3>
+          <p>Yes. No account, no trial, no watermark, no limit on downloads. Live preview and uploads are unlimited. Cloud captures are 5 websites a day per person — every device and look for those websites is free — so the service can reach everyone.</p>
+          <h3>Do you keep my screenshots?</h3>
+          <p>No. Framing and downloads happen inside your browser, and uploads never leave your device. A cloud capture is taken on our server and sent straight back to you — it isn’t saved. Your last 10 downloads stay in your own browser for 2 hours, then they’re deleted.</p>
+          <h3>Why do some sites use a cloud capture?</h3>
+          <p>Many websites (Google, eBay, banks) don’t allow being shown inside other pages. When that happens, ugbeé captures the page in a real browser in the cloud instead, and you drag inside the screen to pick the part you want.</p>
+          <h3>Which devices are included?</h3>
+          <p>iPhone 17 Pro, 17 Pro Max and Air, Galaxy S26 and S26 Ultra, Pixel 10 Pro, OnePlus 15, iPad Air and Pro, Galaxy Tab, MacBook Air and Pro, plus the most common Windows laptop and desktop screen sizes.</p>
+          <h3>Does it work on my phone?</h3>
+          <p>Yes. Paste a link and ugbeé captures it in the cloud, or upload a screenshot. Live preview capture needs Chrome, Edge or Firefox on a computer.</p>
+        <p><a href="/privacy">Privacy policy</a> · <a href="/terms">Terms of use</a></p>
+      </main>
+    </div>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>

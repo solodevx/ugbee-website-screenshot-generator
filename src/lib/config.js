@@ -5,4 +5,4 @@ export const SUPPORT_URL = 'https://selar.com/showlove/solodevx'
 export const FEEDBACK_EMAIL = 'chukwunnoso.isu@gmail.com'
 
 // Shown small in the footer so you can tell which version is running.
-export const BUILD = '23 Dec · 8'
+export const BUILD = '24 Dec · 9'

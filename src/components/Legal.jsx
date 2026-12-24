@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import { FEEDBACK_EMAIL } from '../lib/config'
 
 const UPDATED = '21 December 2026'
@@ -137,7 +138,24 @@ function Terms() {
   )
 }
 
+const META = {
+  privacy: ['Privacy policy | ugbeé', 'How ugbeé handles your data: no accounts, no cookies, uploads stay on your device, and cloud captures are never stored.'],
+  terms: ['Terms of use | ugbeé', 'The terms for using ugbeé, the free website screenshot and device mockup generator.'],
+}
+
+// gives each page its own title, description and canonical address
+function usePageMeta(page) {
+  useEffect(() => {
+    const [title, desc] = META[page] || META.privacy
+    document.title = title
+    document.querySelector('meta[name="description"]')?.setAttribute('content', desc)
+    document.querySelector('link[rel="canonical"]')?.setAttribute('href', `${location.origin}/${page}`)
+    document.querySelector('meta[property="og:url"]')?.setAttribute('content', `${location.origin}/${page}`)
+  }, [page])
+}
+
 export default function Legal({ page }) {
+  usePageMeta(page)
   return (
     <main className="legal">
       <div className="wrap">

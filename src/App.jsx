@@ -161,7 +161,7 @@ export default function App() {
                 <br />
                 on every <em>device</em>.
               </h1>
-              <p className="lead">Paste a link, scroll to the part you’re proud of, and download it inside realistic iPhone, Galaxy, Pixel, iPad and MacBook frames.</p>
+              <p className="lead">A free website screenshot generator: paste a link, scroll to the part you’re proud of, and download it inside realistic iPhone, Galaxy, Pixel, iPad and MacBook mockups.</p>
               <form onSubmit={submitHero} noValidate>
                 <label htmlFor="hero-url" className="sr-only">
                   Website link
